@@ -23,7 +23,6 @@ sys.path.insert(0, str(plugin_path))
 import openai  # noqa: E402,F401
 import mcp_server.adapters.indigo_data_provider  # noqa: E402,F401
 import mcp_server.common.log_style  # noqa: E402,F401
-import mcp_server.common.openai_client.langsmith_config  # noqa: E402,F401
 from mcp_server.external_tools import manager as manager_module  # noqa: E402
 from mcp_server.external_tools.external_tool_handler import ExternalToolHandler  # noqa: E402
 from mcp_server.external_tools.manager import ExternalToolManager  # noqa: E402
@@ -592,11 +591,15 @@ def test_apply_policy_swaps_registry_and_logs_result(plugin_module):
     assert json.dumps(reply)  # serializable
 
 
-def test_retired_influxdb_prefs_are_removed(plugin_module):
+def test_retired_prefs_are_removed(plugin_module):
     plugin = make_plugin(plugin_module, [])
     plugin.pluginPrefs = {
         "openai_api_key": "k",
         "enable_influxdb": True,
+        "enable_langsmith": True,
+        "langsmith_api_key": "retired-test-value",
+        "langsmith_endpoint": "https://example.org",
+        "langsmith_project": "test",
         "influx_url": "https://influx.example.com",
         "influx_password": "secret-token",
         "influx_database": "indigo",
@@ -607,6 +610,7 @@ def test_retired_influxdb_prefs_are_removed(plugin_module):
     assert plugin.pluginPrefs == {"openai_api_key": "k"}
     plugin_module.indigo.server.savePluginPrefs.assert_called_once()
     assert plugin.logger.info.called
+    assert "retired-test-value" not in str(plugin.logger.mock_calls)
 
 
 def test_no_retired_prefs_means_no_save(plugin_module):
@@ -616,4 +620,21 @@ def test_no_retired_prefs_means_no_save(plugin_module):
     plugin._drop_retired_prefs()
 
     assert plugin.pluginPrefs == {"openai_api_key": "k"}
+    plugin_module.indigo.server.savePluginPrefs.assert_not_called()
+
+
+@pytest.mark.parametrize("saved", ["gpt-5-mini", "gpt-5.4-mini", "gpt-6-luna"])
+def test_retired_models_migrate_once(plugin_module, saved):
+    plugin = make_plugin(plugin_module, [])
+    plugin.pluginPrefs = {"small_model": saved}
+    assert plugin._resolve_small_model(saved) == "gpt-6.1-terra"
+    assert plugin.pluginPrefs["small_model"] == "gpt-6.1-terra"
+    assert plugin._resolve_small_model(plugin.pluginPrefs["small_model"]) == "gpt-6.1-terra"
+    plugin_module.indigo.server.savePluginPrefs.assert_called_once()
+
+
+@pytest.mark.parametrize("saved", [None, "gpt-6.2-sol", "custom-model"])
+def test_default_and_preserved_models(plugin_module, saved):
+    plugin = make_plugin(plugin_module, [])
+    assert plugin._resolve_small_model(saved) == (saved or "gpt-6.1-terra")
     plugin_module.indigo.server.savePluginPrefs.assert_not_called()

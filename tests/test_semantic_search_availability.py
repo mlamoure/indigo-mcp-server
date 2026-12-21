@@ -24,7 +24,6 @@ sys.path.insert(0, str(plugin_path))
 import openai  # noqa: E402,F401
 import mcp_server.adapters.indigo_data_provider  # noqa: E402,F401
 import mcp_server.common.log_style  # noqa: E402,F401
-import mcp_server.common.openai_client.langsmith_config  # noqa: E402,F401
 from mcp_server.common.vector_store import availability  # noqa: E402
 from mcp_server.common.vector_store.availability import (  # noqa: E402
     INTEL_MAC_REASON,
@@ -337,8 +336,7 @@ class TestPluginWithoutSemanticSearch:
     def test_startup_and_shutdown(self, plugin_module, tmp_path):
         plugin = make_plugin(plugin_module)
         plugin.pluginPrefs = {}
-        plugin.small_model = "gpt-6-luna"
-        plugin.enable_langsmith = False
+        plugin.small_model = "gpt-6.1-terra"
         plugin.enable_webhooks = False
         plugin.pluginVersion = "test"
         plugin.confirm_tag = "ask-first"

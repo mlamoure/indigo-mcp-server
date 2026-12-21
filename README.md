@@ -40,8 +40,10 @@ Example questions:
 4. Wait a minute or two while the plugin indexes your database (Apple Silicon only).
 5. Connect your AI client (below).
 
-The **Model** preference (default `gpt-6-luna`) is the OpenAI model used to expand search queries.
-Embeddings always use `text-embedding-3-large`.
+The **Model** preference controls keyword generation during indexing and query expansion during search.
+**GPT-6.1 Terra** (default) costs less per token. Choose **GPT-6.2 Sol** for more reasoning.
+On upgrade, saved Luna, GPT-5.4 Mini and GPT-5 Mini selections move to Terra automatically.
+Changing models keeps the existing index. Embeddings use `text-embedding-3-large` at 1,536 dimensions.
 
 ## Connecting a client
 
@@ -363,6 +365,9 @@ Tools → Print Event Subscriptions Web UI URL** logs the URLs.
 **Sent to OpenAI** to build the search index (stored on your Indigo Mac): names, descriptions, models and
 types of devices, variables, action groups, triggers and schedules, plus your search queries. **Never
 sent:** device states or values, addresses, credentials, URLs, network configuration or history.
+
+The plugin no longer sends traces to LangSmith. On startup it removes previously saved LangSmith
+settings, including the API key, from plugin preferences. This does not delete past traces at LangSmith.
 
 Every MCP request needs a key. Use the Indigo Reflector for encrypted remote access.
 

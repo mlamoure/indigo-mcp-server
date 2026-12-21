@@ -20,9 +20,9 @@ from mcp_server.tools.search_entities import query_parser  # noqa: E402
 
 def test_models_read_at_call_time(monkeypatch):
     monkeypatch.delenv("SMALL_MODEL", raising=False)
-    assert client.get_small_model() == client.DEFAULT_SMALL_MODEL == "gpt-6-luna"
-    monkeypatch.setenv("SMALL_MODEL", "gpt-5.4-mini")
-    assert client.get_small_model() == "gpt-5.4-mini"
+    assert client.get_small_model() == client.DEFAULT_SMALL_MODEL == "gpt-6.1-terra"
+    monkeypatch.setenv("SMALL_MODEL", "gpt-6.2-sol")
+    assert client.get_small_model() == "gpt-6.2-sol"
 
     monkeypatch.delenv("OPENAI_EMBEDDING_MODEL", raising=False)
     assert client.get_embedding_model() == "text-embedding-3-large"
@@ -45,8 +45,8 @@ def test_embedding_params_keep_index_width(monkeypatch):
 @pytest.mark.parametrize(
     "model,effort",
     [
-        ("gpt-6-luna", "none"),
-        ("gpt-6.1-sol", "low"),
+        ("gpt-6.1-terra", "none"),
+        ("gpt-6.2-sol", "low"),
         ("gpt-6-astra", "low"),
         ("gpt-5.4-mini", "none"),
         ("gpt-5-mini", "minimal"),
@@ -59,7 +59,7 @@ def test_low_reasoning_effort(model, effort):
 
 
 def test_gpt6_tokenizer_and_unknown_limit():
-    assert client._get_token_encoder("gpt-6-luna").name == "o200k_base"
+    assert client._get_token_encoder("gpt-6.1-terra").name == "o200k_base"
     assert client._token_limit("some-future-model") == client.DEFAULT_TOKEN_LIMIT
 
 
@@ -77,25 +77,26 @@ def test_rejected_effort_is_retried_without_it():
                                _reply("ok")])
     fake = SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=create)))
     with patch.object(client, "_get_client", return_value=fake):
-        assert client.perform_completion("hi", model="gpt-6-luna", reasoning_effort="none") == "ok"
+        assert client.perform_completion("hi", model="gpt-6.1-terra", reasoning_effort="none") == "ok"
     assert create.call_args_list[0].kwargs["reasoning_effort"] == "none"
     assert "reasoning_effort" not in create.call_args_list[1].kwargs
 
 
 def test_expansion_uses_small_model_and_low_effort(monkeypatch):
-    monkeypatch.setenv("SMALL_MODEL", "gpt-6-luna")
+    monkeypatch.setenv("SMALL_MODEL", "gpt-6.1-terra")
     query_parser.clear_query_expansion_cache()
     with patch.object(client, "perform_completion", return_value="porch light entryway") as completion:
         expanded = query_parser.QueryParser().expand_query("porch light")
     assert expanded == "porch light entryway"
     kwargs = completion.call_args.kwargs
-    assert kwargs["model"] == "gpt-6-luna" and kwargs["reasoning_effort"] == "none"
+    assert kwargs["model"] == "gpt-6.1-terra" and kwargs["reasoning_effort"] == "none"
 
     # cached per model: a model change asks again
-    monkeypatch.setenv("SMALL_MODEL", "gpt-5.4-mini")
+    monkeypatch.setenv("SMALL_MODEL", "gpt-6.2-sol")
     with patch.object(client, "perform_completion", return_value="porch light porch lamp") as completion:
         assert query_parser.QueryParser().expand_query("porch light") == "porch light porch lamp"
-    assert completion.call_args.kwargs["model"] == "gpt-5.4-mini"
+    assert completion.call_args.kwargs["model"] == "gpt-6.2-sol"
+    assert completion.call_args.kwargs["reasoning_effort"] == "low"
 
 
 def test_expansion_prompt_has_no_example_word_lists():
@@ -105,3 +106,25 @@ def test_expansion_prompt_has_no_example_word_lists():
     for copied in ("lounge", "family room", "illumination", "detector", "dimmer", "->"):
         assert copied not in prompt
     assert "never add a room" in prompt
+
+
+def test_model_menu_matches_client():
+    from xml.etree import ElementTree
+
+    config = ElementTree.parse(plugin_path / "PluginConfig.xml")
+    menu = config.find(".//Field[@id='small_model']")
+    assert menu.get("defaultValue") == client.DEFAULT_SMALL_MODEL
+    models = [item.get("value") for item in menu.findall("List/Option")]
+    assert models == ["gpt-6.1-terra", "gpt-6.2-sol"]
+    assert all(client._token_limit(model) == 1_050_000 for model in models)
+    assert all("langsmith" not in field.get("id", "") for field in config.iter("Field"))
+
+
+def test_keyword_cache_is_scoped_to_model(monkeypatch):
+    from mcp_server.common.vector_store.semantic_keywords import _create_entity_cache_key
+
+    device = {"name": "Foyer Light"}
+    monkeypatch.setenv("SMALL_MODEL", "gpt-6.1-terra")
+    terra = _create_entity_cache_key(device)
+    monkeypatch.setenv("SMALL_MODEL", "gpt-6.2-sol")
+    assert _create_entity_cache_key(device) != terra

@@ -111,9 +111,7 @@ class LocalBackend:
         plugin = Path(__file__).resolve().parents[2] / "MCP Advanced Tools.indigoPlugin/Contents/Server Plugin"
         sys.path.insert(0, str(plugin))
         os.environ["OPENAI_API_KEY"] = key
-        os.environ.setdefault("SMALL_MODEL", "gpt-6-luna")
         os.environ.setdefault("OPENAI_EMBEDDING_MODEL", "text-embedding-3-large")
-        os.environ["LANGSMITH_TRACING"] = "false"
         from mcp_server.common.vector_store.main import VectorStore
         from mcp_server.tools.search_entities.query_parser import QueryParser
         import logging

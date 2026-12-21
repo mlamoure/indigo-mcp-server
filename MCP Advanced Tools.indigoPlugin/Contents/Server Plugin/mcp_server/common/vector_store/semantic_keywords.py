@@ -54,9 +54,10 @@ def _calculate_optimal_batch_size(entity_count: int, estimated_tokens_per_entity
     Returns:
         Optimal batch size for LLM processing
     """
-    # GPT-5.4-mini context window: 400,000 tokens
+    from ..openai_client.main import _token_limit, get_small_model
+
     # Reserve space for response (typical response: ~10 keywords per device * ~2 tokens = ~20 tokens per device)
-    max_context_tokens = 400000
+    max_context_tokens = _token_limit(get_small_model())
     response_reserve = entity_count * 25  # Conservative estimate
     available_tokens = max_context_tokens - response_reserve - 1000  # Extra safety buffer
     
@@ -943,8 +944,10 @@ def _create_entity_cache_key(entity: Dict[str, Any]) -> str:
     Returns:
         SHA256 hash string for caching
     """
-    # Use fields that affect keyword generation
+    from ..openai_client.main import get_small_model
+
     key_fields = {
+        "keyword_model": get_small_model(),
         "name": entity.get("name", ""),
         "model": entity.get("model", ""), 
         "deviceTypeId": entity.get("deviceTypeId", ""),

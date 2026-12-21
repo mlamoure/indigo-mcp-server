@@ -5,7 +5,6 @@ import re
 from typing import Any, Dict, Optional, Sequence, Type, Union
 
 import tiktoken
-from langsmith.wrappers import wrap_openai
 from openai import OpenAI
 from pydantic import BaseModel
 
@@ -18,7 +17,7 @@ DEFAULT_SYSTEM_PROMPT = (
 # sets SMALL_MODEL / OPENAI_EMBEDDING_MODEL in os.environ from its prefs; they
 # are read at call time (never cached at import) because this module is
 # imported before the plugin's startup() applies its configuration.
-DEFAULT_SMALL_MODEL = "gpt-6-luna"
+DEFAULT_SMALL_MODEL = "gpt-6.1-terra"
 DEFAULT_EMBEDDING_MODEL = "text-embedding-3-large"
 
 # text-embedding-3-large is 3072-dimensional natively; requesting 1536 keeps
@@ -29,7 +28,8 @@ EMBEDDING_DIMENSIONS = 1536
 # this plugin builds is a few thousand tokens), so unknown models fall back
 # to a conservative bound instead of raising KeyError.
 MODEL_TOKEN_LIMITS = {
-    "gpt-6-luna": 400000,
+    "gpt-6.1-terra": 1_050_000,
+    "gpt-6.2-sol": 1_050_000,
     "gpt-5.4": 1000000,
     "gpt-5.4-mini": 400000,
     "gpt-5.4-nano": 400000,
@@ -42,7 +42,7 @@ DEFAULT_RESPONSE_TOKEN_RESERVE = int(
 
 
 def get_small_model() -> str:
-    """The small model for keyword generation, query expansion and property picking."""
+    """The small model for keyword generation and query expansion."""
     return os.environ.get("SMALL_MODEL") or DEFAULT_SMALL_MODEL
 
 
@@ -89,7 +89,6 @@ def _token_limit(model: str) -> int:
 
 # Lazy-initialize the OpenAI client
 _client = None
-_embedding_client = None
 
 # Cache for token encoders
 _token_encoders = {}
@@ -127,28 +126,8 @@ def _get_client():
             raise RuntimeError(
                 "OPENAI_API_KEY must be set before calling OpenAI endpoints"
             )
-        raw = OpenAI(api_key=key)
-        # Wrap with LangSmith for tracing, but don't create duplicate traces
-        # The trace context is already established by the parent
-        _client = wrap_openai(raw)
-        logger.debug("🤖 OpenAI client initialized with LangSmith wrapper")
+        _client = OpenAI(api_key=key)
     return _client
-
-
-def _get_embedding_client():
-    """Get OpenAI client for embeddings without LangSmith tracing."""
-    global _embedding_client
-    if _embedding_client is None:
-        key = os.getenv("OPENAI_API_KEY")
-        if not key:
-            raise RuntimeError(
-                "OPENAI_API_KEY must be set before calling OpenAI endpoints"
-            )
-        # Use raw OpenAI client without LangSmith wrapper for embeddings
-        # to avoid tracing overhead and noise in LangSmith traces
-        _embedding_client = OpenAI(api_key=key)
-        logger.debug("🔧 OpenAI embedding client initialized (no LangSmith tracing)")
-    return _embedding_client
 
 
 def emb_texts_batch(texts: list, entity_names: list = None, progress_callback: callable = None) -> list:
@@ -207,7 +186,7 @@ def _emb_texts_batch_sequential(texts: list, entity_names: list = None, progress
 
     for attempt in range(max_retries):
         try:
-            client = _get_embedding_client()  # Use embedding client without LangSmith
+            client = _get_client()
             embedding_params = embedding_request_params()
 
             # Calculate total batches for progress tracking
@@ -299,7 +278,7 @@ def emb_text(text: str) -> list:
 
     for attempt in range(max_retries):
         try:
-            client = _get_embedding_client()  # Use embedding client without LangSmith
+            client = _get_client()
 
             # Add timeout to prevent hanging
             response = client.embeddings.create(

@@ -18,7 +18,6 @@ import openai
 # Import our modules
 from mcp_server.adapters.indigo_data_provider import IndigoDataProvider
 from mcp_server.common import log_style
-from mcp_server.common.openai_client.langsmith_config import get_langsmith_config
 from mcp_server.common.openai_client.main import (
     DEFAULT_EMBEDDING_MODEL,
     DEFAULT_SMALL_MODEL,
@@ -67,14 +66,6 @@ class Plugin(indigo.PluginBase):
         # Plugin configuration
         self.openai_api_key = plugin_prefs.get("openai_api_key", "")
         self.small_model = self._resolve_small_model(plugin_prefs.get("small_model"))
-
-        # LangSmith configuration
-        self.enable_langsmith = plugin_prefs.get("enable_langsmith", False)
-        self.langsmith_endpoint = plugin_prefs.get(
-            "langsmith_endpoint", "https://api.smith.langchain.com"
-        )
-        self.langsmith_api_key = plugin_prefs.get("langsmith_api_key", "")
-        self.langsmith_project = plugin_prefs.get("langsmith_project", "")
 
         # Webhook configuration
         self.enable_webhooks = plugin_prefs.get("enable_webhooks", False)
@@ -127,11 +118,8 @@ class Plugin(indigo.PluginBase):
         logging.getLogger("Plugin").setLevel(self.log_level)
         log_style.set_verbose_activity(plugin_prefs.get("log_mcp_activity", False))
 
-    # Small-model values the config menu once offered but no longer does.
-    # gpt-5-mini was the only option before 2026.10.1 (and was never actually
-    # used: the model was read at import time, before prefs were applied), so
-    # a saved gpt-5-mini is moved to the current default.
-    LEGACY_SMALL_MODELS = ("gpt-5-mini",)
+    # Migrate only retired menu options, preserving custom model IDs.
+    LEGACY_SMALL_MODELS = ("gpt-5-mini", "gpt-5.4-mini", "gpt-6-luna")
 
     def _resolve_small_model(self, saved) -> str:
         if not saved:
@@ -155,6 +143,10 @@ class Plugin(indigo.PluginBase):
     # history (and its password/token) moved to the Grafana Home Dashboard
     # plugin's influxlog_query_history tool in 2026.11.0.
     RETIRED_PREFS = (
+        "enable_langsmith",
+        "langsmith_endpoint",
+        "langsmith_api_key",
+        "langsmith_project",
         "enable_influxdb",
         "influx_url",
         "influx_port",
@@ -171,12 +163,10 @@ class Plugin(indigo.PluginBase):
             del self.pluginPrefs[key]
         try:
             indigo.server.savePluginPrefs()
-        except Exception as e:
-            self.logger.debug(f"Could not save the pruned preferences: {e}")
-        self.logger.info(
-            "Removed the InfluxDB settings from this plugin's preferences: history "
-            "now comes from the Grafana Home Dashboard plugin (tool influxlog_query_history)"
-        )
+        except Exception:
+            self.logger.warning("Could not save retired preference cleanup")
+            return
+        self.logger.info("Removed obsolete plugin settings from preferences")
 
     def test_connections(self) -> bool:
         """
@@ -506,7 +496,7 @@ class Plugin(indigo.PluginBase):
     def _apply_environment(self) -> None:
         """
         Push the current plugin configuration into environment variables for
-        the mcp_server modules, and refresh the LangSmith config.
+        the mcp_server modules.
 
         Called from startup() and closedPrefsConfigUi(); must run before the
         MCPHandler is (re)initialized so DB_FILE and API keys are in place.
@@ -517,17 +507,6 @@ class Plugin(indigo.PluginBase):
         # The embedding model is fixed: changing it rebuilds the whole index.
         os.environ["SMALL_MODEL"] = self.small_model
         os.environ["OPENAI_EMBEDDING_MODEL"] = DEFAULT_EMBEDDING_MODEL
-
-        # LangSmith tracing
-        if self.enable_langsmith:
-            os.environ["LANGSMITH_TRACING"] = "true"
-            os.environ["LANGSMITH_ENDPOINT"] = self.langsmith_endpoint
-            os.environ["LANGSMITH_API_KEY"] = self.langsmith_api_key
-            os.environ["LANGSMITH_PROJECT"] = self.langsmith_project
-        else:
-            os.environ["LANGSMITH_TRACING"] = "false"
-
-        self.langsmith_config = get_langsmith_config()
 
         # Vector store location
         db_path = os.path.join(
@@ -1172,14 +1151,6 @@ class Plugin(indigo.PluginBase):
             # Core configuration
             self.openai_api_key = values_dict.get("openai_api_key", "")
             self.small_model = values_dict.get("small_model") or DEFAULT_SMALL_MODEL
-
-            # LangSmith configuration
-            self.enable_langsmith = values_dict.get("enable_langsmith", False)
-            self.langsmith_endpoint = values_dict.get(
-                "langsmith_endpoint", "https://api.smith.langchain.com"
-            )
-            self.langsmith_api_key = values_dict.get("langsmith_api_key", "")
-            self.langsmith_project = values_dict.get("langsmith_project", "")
 
             # Webhook configuration
             new_enable_webhooks = values_dict.get("enable_webhooks", False)
