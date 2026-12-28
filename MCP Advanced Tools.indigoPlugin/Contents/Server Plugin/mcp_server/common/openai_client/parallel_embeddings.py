@@ -24,7 +24,7 @@ def emb_texts_batch_parallel(texts: List[str], entity_names: List[str] = None, p
     Returns:
         List of embedding vectors (empty list for failed embeddings)
     """
-    from .main import _get_embedding_client, embedding_request_params
+    from .main import _get_client, embedding_request_params
     
     if not texts or len(texts) == 0:
         logger.warning("⚠️ Empty text list provided for parallel batch embedding, returning empty list")
@@ -92,7 +92,7 @@ def emb_texts_batch_parallel(texts: List[str], entity_names: List[str] = None, p
             # Process parallel batch
             pass
         try:
-            client = _get_embedding_client()
+            client = _get_client()
 
             # Add timeout to prevent hanging
             response = client.embeddings.create(

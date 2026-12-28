@@ -28,6 +28,19 @@ def test_models_read_at_call_time(monkeypatch):
     assert client.get_embedding_model() == "text-embedding-3-large"
 
 
+@pytest.mark.parametrize("count", [1, 49, 50, 250])
+def test_batch_embedding_below_and_above_parallel_threshold(count):
+    # 50+ texts take the parallel path, which imports its client lazily: a
+    # stale import there broke indexing only for large batches (2026.12.0)
+    def create(input, **kwargs):
+        return SimpleNamespace(data=[SimpleNamespace(embedding=[float(t.split()[1])]) for t in input])
+
+    fake = SimpleNamespace(embeddings=SimpleNamespace(create=create))
+    with patch.object(client, "_get_client", return_value=fake):
+        result = client.emb_texts_batch([f"text {i}" for i in range(count)])
+    assert result == [[float(i)] for i in range(count)]
+
+
 def test_large_model_is_gone():
     for name in ("DEFAULT_MODEL", "SMALL_MODEL", "select_optimal_model", "DEFAULT_SUMMARIZATION_MODEL"):
         assert not hasattr(client, name)
@@ -48,6 +61,7 @@ def test_embedding_params_keep_index_width(monkeypatch):
         ("gpt-6.1-terra", "none"),
         ("gpt-6.2-sol", "low"),
         ("gpt-6-astra", "low"),
+        ("gpt-6.3-astra", "low"),
         ("gpt-5.4-mini", "none"),
         ("gpt-5-mini", "minimal"),
         ("o3", "low"),
@@ -115,7 +129,7 @@ def test_model_menu_matches_client():
     menu = config.find(".//Field[@id='small_model']")
     assert menu.get("defaultValue") == client.DEFAULT_SMALL_MODEL
     models = [item.get("value") for item in menu.findall("List/Option")]
-    assert models == ["gpt-6.1-terra", "gpt-6.2-sol"]
+    assert models == ["gpt-6.1-terra", "gpt-6.2-sol", "gpt-6.3-astra"]
     assert all(client._token_limit(model) == 1_050_000 for model in models)
     assert all("langsmith" not in field.get("id", "") for field in config.iter("Field"))
 

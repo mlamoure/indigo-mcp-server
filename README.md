@@ -41,7 +41,8 @@ Example questions:
 5. Connect your AI client (below).
 
 The **Model** preference controls keyword generation during indexing and query expansion during search.
-**GPT-6.1 Terra** (default) costs less per token. Choose **GPT-6.2 Sol** for more reasoning.
+**GPT-6.1 Terra** (default) costs less per token. Choose **GPT-6.2 Sol** for more reasoning, or
+**GPT-6.3 Astra** for OpenAI's most capable model at the highest cost.
 On upgrade, saved Luna, GPT-5.4 Mini and GPT-5 Mini selections move to Terra automatically.
 Changing models keeps the existing index. Embeddings use `text-embedding-3-large` at 1,536 dimensions.
 

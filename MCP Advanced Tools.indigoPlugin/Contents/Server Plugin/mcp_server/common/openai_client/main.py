@@ -30,6 +30,7 @@ EMBEDDING_DIMENSIONS = 1536
 MODEL_TOKEN_LIMITS = {
     "gpt-6.1-terra": 1_050_000,
     "gpt-6.2-sol": 1_050_000,
+    "gpt-6.3-astra": 1_050_000,
     "gpt-5.4": 1000000,
     "gpt-5.4-mini": 400000,
     "gpt-5.4-nano": 400000,

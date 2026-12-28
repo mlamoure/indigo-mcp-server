@@ -20,6 +20,7 @@
         <List>
             <Option value="gpt-6.1-terra">GPT-6.1 Terra (recommended)</Option>
             <Option value="gpt-6.2-sol">GPT-6.2 Sol</Option>
+            <Option value="gpt-6.3-astra">GPT-6.3 Astra (highest cost)</Option>
         </List>
     </Field>
 
