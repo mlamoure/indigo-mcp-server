@@ -6,7 +6,7 @@
 # uninstallable requirement would fail the whole plugin install; there the
 # plugin hides search_entities and serves every other tool. pyarrow stays
 # unconditional: it has Intel wheels, and the vector-store tests import it in CI.
-lancedb>=0.41.0,<0.42.0; platform_machine == "arm64"
+lancedb>=0.42.1,<0.43.0; platform_machine == "arm64"
 pyarrow>=23.0.1,<24.0.0
 
 # OpenAI Integration

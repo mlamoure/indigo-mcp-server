@@ -207,154 +207,17 @@ the provider's prefix, for example `autolights_update_zone` from
 - **Refresh**: new tools appear within a minute. **Plugins → MCP Advanced Tools → Rescan Plugin-Provided MCP
   Tools** forces it. A connected client may need a new session to see them.
 
-### Add MCP tools to your plugin
-
-Full rules: [docs/mcp-provider-manifest.md](docs/mcp-provider-manifest.md).
-
-1. Ship `Contents/Resources/mcp-manifest.json`:
-
-   ```json
-   {
-     "manifest_version": 1,
-     "provider": {"plugin_id": "com.example.myplugin", "display_name": "My Plugin"},
-     "tools": [
-       {
-         "name": "get_status",
-         "description": "Return the plugin's current status.",
-         "write": false,
-         "inputSchema": {"type": "object", "properties": {}, "required": []}
-       }
-     ]
-   }
-   ```
-
-2. Declare a hidden action in `Actions.xml` and handle it in `plugin.py`:
-
-   ```xml
-   <Action id="mcp_tool_invoke" uiPath="hidden">
-       <Name>MCP Tool Invocation Endpoint</Name>
-       <CallbackMethod>handle_mcp_tool_invoke</CallbackMethod>
-   </Action>
-   ```
-
-   ```python
-   def handle_mcp_tool_invoke(self, action, dev=None, caller_waiting_for_result=True):
-       import json
-       tool = action.props.get("tool", "")
-       args = json.loads(action.props.get("arguments", "{}"))
-       if tool == "get_status":
-           return json.dumps({"status": "ok", "result": {"state": "running"}})
-       return json.dumps({"status": "error",
-                          "error": {"type": "not_found", "message": f"unknown tool {tool}"}})
-   ```
-
-3. Optionally, announce your tools from `startup()` so they register immediately:
-
-   ```python
-   try:
-       indigo.server.broadcastToSubscribers("mcp_tools_updated")
-   except Exception:
-       pass
-   ```
-
-Your plugin works the same without MCP Advanced Tools installed.
+**Writing a plugin?** Add your own tools with a manifest file and one hidden action:
+[Add MCP tools to your plugin](docs/mcp-provider-manifest.md).
 
 ## Event webhooks
 
-An event subscription sends an HTTP POST to **your own server** when a device or variable condition
-matches — "the next time the front door opens", "if the garage stays open for 10 minutes".
+An event subscription sends an HTTP POST to **your own server** when a device or variable condition matches:
+"the next time the front door opens", or "if the garage stays open for 10 minutes". It is for agents and
+automation systems with their own HTTP endpoint; Claude Desktop can't receive a webhook.
 
-> The plugin only sends. It does not work with stock Claude Desktop or other clients that can't receive
-> a webhook; it is meant for agents and automation systems with their own HTTP endpoint.
-
-Turn it on in **Plugins → MCP Advanced Tools → Configure → Enable Event Webhooks**.
-
-### Creating a subscription
-
-| Parameter | Required | Description |
-|-----------|----------|-------------|
-| `webhook_url` | yes | Your endpoint |
-| `entity_type` | yes | `"device"` or `"variable"` |
-| `conditions` | yes | State conditions, combined with AND |
-| `entity_id` | no | One device/variable; omit to watch all of that type |
-| `auth` | no | `{ "mode": "none"\|"bearer"\|"hmac", "token": "…", "verify_ssl": true }` |
-| `duration_seconds` | no | Condition must hold this long before firing |
-| `max_fires` | no | Delete after this many deliveries (`1` = one-shot) |
-| `description` | no | Label |
-
-A subscription fires when the state *changes into* a match, not repeatedly while it stays matched.
-
-```python
-create_event_subscription(
-    webhook_url="https://my-server.example.com/indigo-hook",
-    entity_type="device", entity_id=67890,
-    conditions={"onState": True}, duration_seconds=600,
-    description="Garage left open",
-)
-```
-
-### Conditions
-
-Match any state key, including plugin states, by value or with an operator:
-
-```jsonc
-{ "onState": true }
-{ "temperatureInput1": { "gt": 80 }, "onState": true }
-```
-
-Operators: `eq`, `ne`, `gt`, `gte`, `lt`, `lte`, `contains`, `regex`. Variables match on `value`; booleans and
-numbers are compared as such. `{ "any_change": true }` fires on every variable change (not combinable with
-`duration_seconds`).
-
-### Authentication
-
-- `bearer`: sends `Authorization: Bearer <token>`.
-- `hmac`: sends `X-Webhook-Signature: sha256=<HMAC-SHA256(token, body)>` and `X-Webhook-Timestamp`.
-
-  ```python
-  import hmac, hashlib
-  expected = "sha256=" + hmac.new(SECRET.encode(), raw_body, hashlib.sha256).hexdigest()
-  ok = hmac.compare_digest(expected, request.headers["X-Webhook-Signature"])
-  ```
-
-Set `"verify_ssl": false` only for a self-signed receiver.
-
-### Payload
-
-A JSON `POST` with headers `X-Event-Id`, `X-Event-Type` and `X-Subscription-Id`:
-
-```json
-{
-  "event_id": "01ARZ3NDEKTSV4RRFFQ69G5FAV",
-  "schema_version": "1.0",
-  "dedupe_key": "indigo:device:12345:state:onState:True",
-  "source": { "system": "indigo", "plugin": "com.vtmikel.mcp_server", "host": "my-indigo-mac" },
-  "timestamp": "2026-06-01T15:30:45.123456+00:00",
-  "event_type": "device.state_changed",
-  "entity": { "kind": "device", "id": 12345, "name": "Front Door", "device_type": "…" },
-  "state": { "changed_keys": ["onState"], "old": { "onState": false }, "new": { "onState": true } },
-  "trigger": { "subscription_id": "…", "conditions_matched": { "onState": true } },
-  "human": { "title": "Front Door state changed", "summary": "Front Door: onState=true" }
-}
-```
-
-Variable events use `event_type: "variable.value_changed"` and `entity.kind: "variable"`.
-
-### Delivery
-
-- **At least once**: deduplicate by `event_id`. Respond with any `2xx`.
-- **Retries**: up to 4 attempts with backoff on `5xx` and network errors; a `4xx` is not retried.
-- **Persistence**: subscriptions survive restarts. They are stored, with their auth tokens, in
-  `…/Preferences/Plugins/com.vtmikel.mcp_server/subscriptions.json` (mode `0600`). A pending
-  `duration_seconds` wait does not survive a restart.
-
-### Managing subscriptions in a browser
-
-When webhooks are on, `http://<indigo-host>:8176/message/com.vtmikel.mcp_server/events_ui/` lists active
-subscriptions and lets you remove them. It uses normal Indigo Web Server login. **Plugins → MCP Advanced
-Tools → Print Event Subscriptions Web UI URL** logs the URLs.
-
-![Event Subscriptions web UI](docs/event-subscriptions-web-ui.png)
+Turn it on in **Plugins → MCP Advanced Tools → Configure → Enable Event Webhooks**. Conditions,
+authentication, the payload and delivery are described in [Event webhooks](docs/event-webhooks.md).
 
 ## Tips
 
@@ -374,7 +237,7 @@ Every MCP request needs a key. Use the Indigo Reflector for encrypted remote acc
 
 ## Support
 
-- **Issues:** the project repository
+- **Issues:** [GitHub](https://github.com/mlamoure/indigo-mcp-server/issues)
 - **Questions:** [Indigo Domotics Forum](https://forums.indigodomo.com/viewforum.php?f=274)
 
 ## License
